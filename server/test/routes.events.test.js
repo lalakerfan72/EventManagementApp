@@ -1,0 +1,99 @@
+import request from "supertest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
+import { loadAppFresh, makeMockClient, mockPool, resetPoolMocks } from "./helpers.js";
+
+vi.mock("../db.js", () => ({ default: mockPool }));
+
+describe("events routes", () => {
+  beforeEach(() => {
+    resetPoolMocks();
+  });
+
+  it("GET /api/events returns filtered rows", async () => {
+    mockPool.query
+      .mockResolvedValueOnce({ rows: [] }) // events pk
+      .mockResolvedValueOnce({ rows: [] }) // venues pk
+      .mockResolvedValueOnce({ rows: [] }) // has flyer
+      .mockResolvedValueOnce({ rows: [] }) // has fb
+      .mockResolvedValueOnce({
+        rows: [{ id: "e1", title: "Ritual", venue_name: "Temple", event_date: "2026-02-01" }],
+      });
+    const app = await loadAppFresh();
+    const res = await request(app).get("/api/events?venue_ids=v1");
+    expect(res.status).toBe(200);
+    expect(res.body).toHaveLength(1);
+  });
+
+  it("GET /api/events/:id falls back when inserted_at column missing", async () => {
+    const missingColumn = Object.assign(new Error("missing"), { code: "42703" });
+    mockPool.query
+      .mockResolvedValueOnce({ rows: [] }) // events pk
+      .mockResolvedValueOnce({ rows: [] }) // venues pk
+      .mockResolvedValueOnce({ rows: [] }) // has flyer
+      .mockResolvedValueOnce({ rows: [] }) // has fb
+      .mockResolvedValueOnce({
+        rows: [{ id: "e1", title: "Ritual", event_date: "2026-02-01", venue_id: "v1", venue_name: "Temple" }],
+      })
+      .mockResolvedValueOnce({ rows: [] }) // artists pk
+      .mockResolvedValueOnce({ rows: [] }) // event_artists pk
+      .mockRejectedValueOnce(missingColumn) // qWithLineupOrder
+      .mockResolvedValueOnce({ rows: [{ id: "a1", name: "DJ Test" }] }); // qFallbackOrder
+    const app = await loadAppFresh();
+    const res = await request(app).get("/api/events/e1");
+    expect(res.status).toBe(200);
+    expect(res.body.artists).toEqual([{ id: "a1", name: "DJ Test" }]);
+  });
+
+  it("POST /api/events rolls back on event_artists insert failure", async () => {
+    const client = makeMockClient();
+    client.query
+      .mockResolvedValueOnce({}) // BEGIN
+      .mockResolvedValueOnce({ rows: [{ id: "e1" }] }) // insert event
+      .mockRejectedValueOnce(new Error("lineup insert failed")) // event_artists insert
+      .mockResolvedValueOnce({}); // ROLLBACK
+    mockPool.connect.mockResolvedValue(client);
+    mockPool.query
+      .mockResolvedValueOnce({ rows: [] }) // events pk
+      .mockResolvedValueOnce({ rows: [] }) // has fb
+      .mockResolvedValueOnce({ rows: [] }); // has flyer
+
+    const app = await loadAppFresh();
+    const res = await request(app).post("/api/events").send({
+      title: "Ritual",
+      event_date: "2026-02-01",
+      venue_id: "v1",
+      artist_ids: ["a1"],
+    });
+    expect(res.status).toBe(500);
+    expect(client.query).toHaveBeenCalledWith("ROLLBACK");
+  });
+
+  it("PUT /api/events/:id rewrites event_artists lineup", async () => {
+    const client = makeMockClient();
+    client.query
+      .mockResolvedValueOnce({}) // BEGIN
+      .mockResolvedValueOnce({ rows: [{ ok: 1 }] }) // exists
+      .mockResolvedValueOnce({}) // update events
+      .mockResolvedValueOnce({}) // delete old lineup
+      .mockResolvedValueOnce({}) // insert new lineup
+      .mockResolvedValueOnce({}); // COMMIT
+    mockPool.connect.mockResolvedValue(client);
+    mockPool.query
+      .mockResolvedValueOnce({ rows: [] }) // events pk
+      .mockResolvedValueOnce({ rows: [] }) // has fb
+      .mockResolvedValueOnce({ rows: [] }); // has flyer
+
+    const app = await loadAppFresh();
+    const res = await request(app).put("/api/events/e1").send({
+      title: "Updated Ritual",
+      event_date: "2026-02-02",
+      venue_id: "v2",
+      artist_ids: ["a2", "a3"],
+    });
+    expect(res.status).toBe(200);
+    expect(client.query).toHaveBeenCalledWith("DELETE FROM event_artists WHERE event_id = $1", ["e1"]);
+    expect(
+      client.query.mock.calls.some((args) => String(args[0]).includes("INSERT INTO event_artists")),
+    ).toBe(true);
+  });
+});
