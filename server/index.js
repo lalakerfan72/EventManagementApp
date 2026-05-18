@@ -7,21 +7,27 @@ import pool from "./db.js";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
-const DEFAULT_CORS_ORIGINS = ["http://localhost:5173"];
-
 function parseCorsOrigins(raw) {
-  if (!raw || !String(raw).trim()) return DEFAULT_CORS_ORIGINS;
+  if (!raw || !String(raw).trim()) return null;
   return String(raw)
     .split(",")
     .map((origin) => origin.trim())
     .filter(Boolean);
 }
 
-const allowedOrigins = new Set(parseCorsOrigins(process.env.CORS_ORIGINS));
+const allowedOrigins = process.env.CORS_ORIGINS
+  ? new Set(parseCorsOrigins(process.env.CORS_ORIGINS))
+  : null;
 
 app.use(
   cors({
     origin(origin, callback) {
+      // If no CORS_ORIGINS env var is set, allow all origins (frontend is same-origin)
+      if (allowedOrigins === null) {
+        callback(null, true);
+        return;
+      }
+      // Otherwise check against the configured allow-list
       if (!origin || allowedOrigins.has(origin)) {
         callback(null, true);
         return;
