@@ -6,7 +6,7 @@
   "scripts": {
     "dev": "concurrently \"npm run dev -w eventmgmt-server\" \"npm run dev -w eventmgmt-client\"",
     "install:all": "npm install",
-    "build": "npm run build -w eventmgmt-client",
+    "build": "npm run build -w eventmgmt-client && npm install --omit=dev -w eventmgmt-server",
     "start": "npm run start -w eventmgmt-server"
   },
   "devDependencies": {

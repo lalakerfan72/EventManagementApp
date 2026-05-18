@@ -1,6 +1,8 @@
 import "dotenv/config";
 import express from "express";
 import cors from "cors";
+import path from "path";
+import { fileURLToPath } from "url";
 import pool from "./db.js";
 
 const app = express();
@@ -29,6 +31,17 @@ app.use(
   }),
 );
 app.use(express.json());
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const clientDistPath = path.join(__dirname, "../client/dist");
+
+// Serve static files from the built client
+app.use(express.static(clientDistPath));
+
+// Fallback to index.html for client-side routing
+app.get("/", (req, res) => {
+  res.sendFile(path.join(clientDistPath, "index.html"));
+});
 
 /** Primary key column on `venues`: `id` (repo scripts) or `venue_id` (alternate DBs). */
 let venuesPkColumnCache = null;
@@ -723,6 +736,11 @@ app.get("/api/summary/yearly", async (_req, res) => {
       detail: err.message || String(err),
     });
   }
+});
+
+// Catch-all: serve index.html for any unmatched route (client-side routing)
+app.get("*", (req, res) => {
+  res.sendFile(path.join(clientDistPath, "index.html"));
 });
 
 function startServer() {
