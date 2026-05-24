@@ -1,6 +1,6 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadAppFresh, mockPool, resetPoolMocks } from "./helpers.js";
+import { authHeader, loadAppFresh, mockPool, resetPoolMocks } from "./helpers.js";
 
 vi.mock("../db.js", () => ({ default: mockPool }));
 
@@ -22,9 +22,19 @@ describe("venues routes", () => {
 
   it("POST /api/venues validates name", async () => {
     const app = await loadAppFresh();
-    const res = await request(app).post("/api/venues").send({});
+    const res = await request(app).post("/api/venues").set(authHeader()).send({});
     expect(res.status).toBe(400);
     expect(res.body.error).toMatch(/Name is required/i);
+  });
+
+  it("POST /api/venues returns 500 when insert fails", async () => {
+    mockPool.query
+      .mockResolvedValueOnce({ rows: [] }) // venues pk
+      .mockRejectedValueOnce(new Error("insert failed"));
+    const app = await loadAppFresh();
+    const res = await request(app).post("/api/venues").set(authHeader()).send({ name: "Temple" });
+    expect(res.status).toBe(500);
+    expect(res.body.error).toMatch(/Failed to create venue/i);
   });
 
   it("GET /api/venues/:id/events returns 404 when venue missing", async () => {
@@ -37,14 +47,35 @@ describe("venues routes", () => {
     expect(res.status).toBe(404);
   });
 
+  it("DELETE /api/venues/:id returns 404 when venue not found", async () => {
+    mockPool.query
+      .mockResolvedValueOnce({ rows: [] }) // venues pk
+      .mockResolvedValueOnce({ rows: [] }) // delete returns none
+      .mockResolvedValueOnce({ rows: [] }); // exists
+    const app = await loadAppFresh();
+    const res = await request(app).delete("/api/venues/missing").set(authHeader());
+    expect(res.status).toBe(404);
+    expect(res.body.error).toMatch(/Venue not found/i);
+  });
+
   it("DELETE /api/venues/:id returns conflict for linked events", async () => {
     mockPool.query
       .mockResolvedValueOnce({ rows: [] }) // venues pk
       .mockResolvedValueOnce({ rows: [] }) // delete returns none
       .mockResolvedValueOnce({ rows: [{ ok: 1 }] }); // exists
     const app = await loadAppFresh();
-    const res = await request(app).delete("/api/venues/v1");
+    const res = await request(app).delete("/api/venues/v1").set(authHeader());
     expect(res.status).toBe(409);
     expect(res.body.error).toMatch(/cannot be deleted/i);
+  });
+
+  it("DELETE /api/venues/:id returns 500 when delete fails", async () => {
+    mockPool.query
+      .mockResolvedValueOnce({ rows: [] }) // venues pk
+      .mockRejectedValueOnce(new Error("delete failed"));
+    const app = await loadAppFresh();
+    const res = await request(app).delete("/api/venues/v1").set(authHeader());
+    expect(res.status).toBe(500);
+    expect(res.body.error).toMatch(/Failed to delete venue/i);
   });
 });

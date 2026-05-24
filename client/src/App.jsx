@@ -1,5 +1,6 @@
 import { useState, useEffect, useLayoutEffect, useMemo, useRef, useId } from "react";
 import homeBottomImage from "./assets/opulent-temple-crowd-fire.jpg";
+import { AppAuthBar, useAuth } from "./auth.jsx";
 
 const VIEW = {
   HOME: "HOME",
@@ -612,13 +613,16 @@ export default function App() {
           />
           <h1>Event Management</h1>
         </div>
-        <nav className="app-nav">
-          <button onClick={() => setView(VIEW.HOME)}>Home</button>
-          <button onClick={() => setView(VIEW.EVENTS)}>Manage Events</button>
-          <button onClick={() => setView(VIEW.MANAGE_ARTISTS)}>Manage Artists</button>
-          <button onClick={() => setView(VIEW.MANAGE_VENUES)}>Manage Venues</button>
-          <button onClick={() => setView(VIEW.YEARLY_SUMMARY)}>Yearly Summary</button>
-        </nav>
+        <div className="app-header-toolbar">
+          <nav className="app-nav">
+            <button onClick={() => setView(VIEW.HOME)}>Home</button>
+            <button onClick={() => setView(VIEW.EVENTS)}>Manage Events</button>
+            <button onClick={() => setView(VIEW.MANAGE_ARTISTS)}>Manage Artists</button>
+            <button onClick={() => setView(VIEW.MANAGE_VENUES)}>Manage Venues</button>
+            <button onClick={() => setView(VIEW.YEARLY_SUMMARY)}>Yearly Summary</button>
+          </nav>
+          <AppAuthBar />
+        </div>
       </header>
 
       {view === VIEW.HOME && <Home onNavigate={setView} />}
@@ -789,6 +793,7 @@ function YearlySummary() {
 }
 
 function EventsList() {
+  const { canMutate, authFetch } = useAuth();
   const [allEvents, setAllEvents] = useState([]);
   const [events, setEvents] = useState([]);
   const [venues, setVenues] = useState([]);
@@ -966,7 +971,7 @@ function EventsList() {
     if (!window.confirm(`Delete “${confirmName}”? This cannot be undone.`)) return;
     setEventDeleting(true);
     setDetailDeleteError(null);
-    fetch(`/api/events/${encodeURIComponent(String(detailEventId))}`, { method: "DELETE" })
+    authFetch(`/api/events/${encodeURIComponent(String(detailEventId))}`, { method: "DELETE" })
       .then(async (res) => {
         if (res.status === 204) {
           closeEventDetailModal();
@@ -1059,9 +1064,11 @@ function EventsList() {
         </div>
       </div>
       <div className="events-list-filter-actions">
-        <button type="button" className="ot-btn" onClick={openAddEventModal}>
-          Add Event
-        </button>
+        {canMutate ? (
+          <button type="button" className="ot-btn" onClick={openAddEventModal}>
+            Add Event
+          </button>
+        ) : null}
         <button
           type="button"
           className="ot-btn events-list-filter-actions__search"
@@ -1091,9 +1098,11 @@ function EventsList() {
                 <th className="ot-table__th">Event</th>
                 <th className="ot-table__th">Venue</th>
                 <th className="ot-table__th">Graphic</th>
-                <th className="ot-table__th ot-table__th--edit" scope="col">
-                  Edit
-                </th>
+                {canMutate ? (
+                  <th className="ot-table__th ot-table__th--edit" scope="col">
+                    Edit
+                  </th>
+                ) : null}
               </tr>
             </thead>
             <tbody>
@@ -1129,24 +1138,26 @@ function EventsList() {
                       ""
                     )}
                   </td>
-                  <td className="ot-table__td ot-table__td--edit" onClick={(ev) => ev.stopPropagation()}>
-                    <button
-                      type="button"
-                      className="ot-btn ot-btn--kebab"
-                      aria-label={`Edit event: ${e.title ?? "event"}`}
-                      onMouseDown={(ev) => {
-                        ev.preventDefault();
-                        ev.stopPropagation();
-                      }}
-                      onClick={(ev) => {
-                        ev.preventDefault();
-                        ev.stopPropagation();
-                        openEditEventModal(e.id);
-                      }}
-                    >
-                      ⋯
-                    </button>
-                  </td>
+                  {canMutate ? (
+                    <td className="ot-table__td ot-table__td--edit" onClick={(ev) => ev.stopPropagation()}>
+                      <button
+                        type="button"
+                        className="ot-btn ot-btn--kebab"
+                        aria-label={`Edit event: ${e.title ?? "event"}`}
+                        onMouseDown={(ev) => {
+                          ev.preventDefault();
+                          ev.stopPropagation();
+                        }}
+                        onClick={(ev) => {
+                          ev.preventDefault();
+                          ev.stopPropagation();
+                          openEditEventModal(e.id);
+                        }}
+                      >
+                        ⋯
+                      </button>
+                    </td>
+                  ) : null}
                 </tr>
               ))}
             </tbody>
@@ -1260,7 +1271,7 @@ function EventsList() {
 
           <div className="event-detail-dialog-footer event-detail-dialog-footer--split-actions">
             <div className="event-detail-dialog-footer-left">
-              {!detailLoading && !detailError && detailEvent && (
+              {canMutate && !detailLoading && !detailError && detailEvent && (
                 <button
                   type="button"
                   className="ot-btn ot-btn--danger"
@@ -1374,6 +1385,7 @@ function EventsList() {
 }
 
 function AddEventForm({ onAfterSuccessfulSave, existingEventId = null, formId = "add-event-form" }) {
+  const { authFetch } = useAuth();
   const [title, setTitle] = useState("");
   const [date, setDate] = useState("");
   const [venueId, setVenueId] = useState("");
@@ -1499,7 +1511,7 @@ function AddEventForm({ onAfterSuccessfulSave, existingEventId = null, formId = 
       ? `/api/events/${encodeURIComponent(String(existingEventId))}`
       : "/api/events";
 
-    fetch(url, {
+    authFetch(url, {
       method: isEdit ? "PUT" : "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({
@@ -1712,6 +1724,7 @@ function AddEventForm({ onAfterSuccessfulSave, existingEventId = null, formId = 
 }
 
 function ManageArtists() {
+  const { canMutate, authFetch } = useAuth();
   const [allArtists, setAllArtists] = useState([]);
   const [displayedArtists, setDisplayedArtists] = useState([]);
   const [filterArtistIds, setFilterArtistIds] = useState([]);
@@ -1810,7 +1823,7 @@ function ManageArtists() {
     if (!window.confirm(`Delete “${confirmName}”? This cannot be undone.`)) return;
     setArtistDeleting(true);
     setArtistEventsError(null);
-    fetch(`/api/artists/${encodeURIComponent(String(selectedArtistId))}`, {
+    authFetch(`/api/artists/${encodeURIComponent(String(selectedArtistId))}`, {
       method: "DELETE",
     })
       .then(async (res) => {
@@ -1831,7 +1844,7 @@ function ManageArtists() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    fetch("/api/artists", {
+    authFetch("/api/artists", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
@@ -1916,21 +1929,25 @@ function ManageArtists() {
           )}
         </div>
         <div className="manage-artists-right">
-          <form className="manage-artists-add-form" onSubmit={handleSubmit}>
-            <label>
-              New artist name
-              <br />
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </label>
-            <button type="submit" className="ot-btn">
-              Add Artist
-            </button>
-          </form>
+          {canMutate ? (
+            <form className="manage-artists-add-form" onSubmit={handleSubmit}>
+              <label>
+                New artist name
+                <br />
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </label>
+              <button type="submit" className="ot-btn">
+                Add Artist
+              </button>
+            </form>
+          ) : (
+            <p className="app-auth__hint">Sign in to add artists.</p>
+          )}
         </div>
       </div>
       {error && (
@@ -2006,7 +2023,8 @@ function ManageArtists() {
 
           <div className="event-detail-dialog-footer event-detail-dialog-footer--split-actions">
             <div className="event-detail-dialog-footer-left">
-              {!artistEventsLoading &&
+              {canMutate &&
+                !artistEventsLoading &&
                 !artistEventsError &&
                 artistEventsPayload &&
                 artistEventsPayload.events.length === 0 && (
@@ -2033,6 +2051,7 @@ function ManageArtists() {
 }
 
 function ManageVenues() {
+  const { canMutate, authFetch } = useAuth();
   const [allVenues, setAllVenues] = useState([]);
   const [displayedVenues, setDisplayedVenues] = useState([]);
   const [filterVenueIds, setFilterVenueIds] = useState([]);
@@ -2154,7 +2173,7 @@ function ManageVenues() {
     if (!window.confirm(`Delete “${confirmName}”? This cannot be undone.`)) return;
     setVenueDeleting(true);
     setVenueEventsError(null);
-    fetch(`/api/venues/${encodeURIComponent(String(selectedVenueId))}`, {
+    authFetch(`/api/venues/${encodeURIComponent(String(selectedVenueId))}`, {
       method: "DELETE",
     })
       .then(async (res) => {
@@ -2175,7 +2194,7 @@ function ManageVenues() {
 
   const handleSubmit = (e) => {
     e.preventDefault();
-    fetch("/api/venues", {
+    authFetch("/api/venues", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ name }),
@@ -2264,21 +2283,25 @@ function ManageVenues() {
           )}
         </div>
         <div className="manage-artists-right">
-          <form className="manage-artists-add-form" onSubmit={handleSubmit}>
-            <label>
-              New venue name
-              <br />
-              <input
-                type="text"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </label>
-            <button type="submit" className="ot-btn">
-              Add Venue
-            </button>
-          </form>
+          {canMutate ? (
+            <form className="manage-artists-add-form" onSubmit={handleSubmit}>
+              <label>
+                New venue name
+                <br />
+                <input
+                  type="text"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
+                  required
+                />
+              </label>
+              <button type="submit" className="ot-btn">
+                Add Venue
+              </button>
+            </form>
+          ) : (
+            <p className="app-auth__hint">Sign in to add venues.</p>
+          )}
         </div>
       </div>
       {error && (
@@ -2352,7 +2375,8 @@ function ManageVenues() {
 
           <div className="event-detail-dialog-footer event-detail-dialog-footer--split-actions">
             <div className="event-detail-dialog-footer-left">
-              {!venueEventsLoading &&
+              {canMutate &&
+                !venueEventsLoading &&
                 !venueEventsError &&
                 venueEventsPayload &&
                 venueEventsPayload.events.length === 0 && (

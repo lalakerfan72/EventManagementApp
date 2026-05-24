@@ -208,6 +208,7 @@ flowchart LR
   - venues/artists/events route behavior
   - yearly summary mapping
   - transaction rollback paths for event writes
+  - POST/DELETE routes: validation and failure paths only (no success-path create/delete tests)
 
 ### Not currently covered
 - Frontend unit/component tests

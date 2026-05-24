@@ -1,6 +1,6 @@
 import request from "supertest";
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import { loadAppFresh, makeMockClient, mockPool, resetPoolMocks } from "./helpers.js";
+import { authHeader, loadAppFresh, makeMockClient, mockPool, resetPoolMocks } from "./helpers.js";
 
 vi.mock("../db.js", () => ({ default: mockPool }));
 
@@ -44,6 +44,13 @@ describe("events routes", () => {
     expect(res.body.artists).toEqual([{ id: "a1", name: "DJ Test" }]);
   });
 
+  it("POST /api/events validates title and event_date", async () => {
+    const app = await loadAppFresh();
+    const res = await request(app).post("/api/events").set(authHeader()).send({});
+    expect(res.status).toBe(400);
+    expect(res.body.error).toMatch(/Title and event_date are required/i);
+  });
+
   it("POST /api/events rolls back on event_artists insert failure", async () => {
     const client = makeMockClient();
     client.query
@@ -58,7 +65,7 @@ describe("events routes", () => {
       .mockResolvedValueOnce({ rows: [] }); // has flyer
 
     const app = await loadAppFresh();
-    const res = await request(app).post("/api/events").send({
+    const res = await request(app).post("/api/events").set(authHeader()).send({
       title: "Ritual",
       event_date: "2026-02-01",
       venue_id: "v1",
@@ -66,6 +73,26 @@ describe("events routes", () => {
     });
     expect(res.status).toBe(500);
     expect(client.query).toHaveBeenCalledWith("ROLLBACK");
+  });
+
+  it("DELETE /api/events/:id returns 404 when event not found", async () => {
+    mockPool.query
+      .mockResolvedValueOnce({ rows: [] }) // events pk
+      .mockResolvedValueOnce({ rows: [] }); // delete returns none
+    const app = await loadAppFresh();
+    const res = await request(app).delete("/api/events/missing").set(authHeader());
+    expect(res.status).toBe(404);
+    expect(res.body.error).toMatch(/Event not found/i);
+  });
+
+  it("DELETE /api/events/:id returns 500 when delete fails", async () => {
+    mockPool.query
+      .mockResolvedValueOnce({ rows: [] }) // events pk
+      .mockRejectedValueOnce(new Error("delete failed"));
+    const app = await loadAppFresh();
+    const res = await request(app).delete("/api/events/e1").set(authHeader());
+    expect(res.status).toBe(500);
+    expect(res.body.error).toMatch(/Failed to delete event/i);
   });
 
   it("PUT /api/events/:id rewrites event_artists lineup", async () => {
@@ -84,7 +111,7 @@ describe("events routes", () => {
       .mockResolvedValueOnce({ rows: [] }); // has flyer
 
     const app = await loadAppFresh();
-    const res = await request(app).put("/api/events/e1").send({
+    const res = await request(app).put("/api/events/e1").set(authHeader()).send({
       title: "Updated Ritual",
       event_date: "2026-02-02",
       venue_id: "v2",

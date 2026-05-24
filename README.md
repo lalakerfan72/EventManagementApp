@@ -40,6 +40,11 @@ cp server/.env.example server/.env
 Edit `server/.env` with your PostgreSQL credentials:
 - `DATABASE_URL` — e.g. `postgresql://user:password@localhost:5432/eventmgmt`
 - `PORT` — API server port (default: 3001)
+- `JWT_SECRET` — long random string used to sign login tokens
+- `ADMIN_USERNAME` — admin login name
+- `ADMIN_PASSWORD_HASH` — bcrypt hash of the admin password (generate with `node scripts/hash-password.js your-password` from the `server` directory)
+
+Browsing data (GET requests) does not require login. Create, update, and delete operations require signing in from the app header.
 
 ### 3. Install Dependencies
 
@@ -98,4 +103,8 @@ npm run start    # Node server (non-watch) for the API
 ## API Endpoints
 
 - `GET /api/health` — Health check
+- `POST /api/auth/login` — Sign in (returns JWT)
+- `GET /api/auth/me` — Current user (requires `Authorization: Bearer <token>`)
 - `GET /api/venues` — List all venues
+
+`POST`, `PUT`, and `DELETE` routes for events, artists, and venues require a valid JWT in the `Authorization` header.

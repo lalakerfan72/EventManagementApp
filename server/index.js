@@ -4,6 +4,7 @@ import cors from "cors";
 import path from "path";
 import { fileURLToPath } from "url";
 import pool from "./db.js";
+import { getAdminConfig, getJwtSecret, handleLogin, requireAuth } from "./auth.js";
 
 const app = express();
 const PORT = process.env.PORT || 3001;
@@ -34,6 +35,7 @@ app.use(
       }
       callback(new Error("CORS origin not allowed"));
     },
+    allowedHeaders: ["Content-Type", "Authorization"],
   }),
 );
 app.use(express.json());
@@ -167,6 +169,12 @@ app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
 });
 
+app.post("/api/auth/login", handleLogin);
+
+app.get("/api/auth/me", requireAuth, (req, res) => {
+  res.json({ username: req.user.username });
+});
+
 app.get("/api/venues", async (_req, res) => {
   try {
     const pk = await getVenuesPkColumn();
@@ -187,7 +195,7 @@ app.get("/api/venues", async (_req, res) => {
   }
 });
 
-app.post("/api/venues", async (req, res) => {
+app.post("/api/venues", requireAuth, async (req, res) => {
   const { name } = req.body;
   if (!name) return res.status(400).json({ error: "Name is required" });
   try {
@@ -239,7 +247,7 @@ app.get("/api/venues/:id/events", async (req, res) => {
   }
 });
 
-app.delete("/api/venues/:id", async (req, res) => {
+app.delete("/api/venues/:id", requireAuth, async (req, res) => {
   const { id } = req.params;
   try {
     const vpk = await getVenuesPkColumn();
@@ -291,7 +299,7 @@ app.get("/api/artists", async (_req, res) => {
   }
 });
 
-app.post("/api/artists", async (req, res) => {
+app.post("/api/artists", requireAuth, async (req, res) => {
   const { name } = req.body;
   if (!name) return res.status(400).json({ error: "Name is required" });
   try {
@@ -347,7 +355,7 @@ app.get("/api/artists/:id/events", async (req, res) => {
   }
 });
 
-app.delete("/api/artists/:id", async (req, res) => {
+app.delete("/api/artists/:id", requireAuth, async (req, res) => {
   const { id } = req.params;
   try {
     const apk = await getArtistsPkColumn();
@@ -555,7 +563,7 @@ app.get("/api/events/:id", async (req, res) => {
   }
 });
 
-app.post("/api/events", async (req, res) => {
+app.post("/api/events", requireAuth, async (req, res) => {
   const { title, event_date, venue_id, artist_ids, facebook_url, flyer_url } = req.body;
   if (!title || !event_date) {
     return res.status(400).json({ error: "Title and event_date are required" });
@@ -615,7 +623,7 @@ app.post("/api/events", async (req, res) => {
   }
 });
 
-app.put("/api/events/:id", async (req, res) => {
+app.put("/api/events/:id", requireAuth, async (req, res) => {
   const { id } = req.params;
   const { title, event_date, venue_id, artist_ids, facebook_url, flyer_url } = req.body;
   if (!title || !event_date) {
@@ -682,7 +690,7 @@ app.put("/api/events/:id", async (req, res) => {
   }
 });
 
-app.delete("/api/events/:id", async (req, res) => {
+app.delete("/api/events/:id", requireAuth, async (req, res) => {
   const { id } = req.params;
   try {
     const epk = await getEventsPkColumn();
@@ -749,7 +757,13 @@ app.get("*", (req, res) => {
   res.sendFile(path.join(clientDistPath, "index.html"));
 });
 
+function validateAuthConfig() {
+  getJwtSecret();
+  getAdminConfig();
+}
+
 function startServer() {
+  validateAuthConfig();
   return app.listen(PORT, () => {
     console.log(`Server running at http://localhost:${PORT}`);
   });

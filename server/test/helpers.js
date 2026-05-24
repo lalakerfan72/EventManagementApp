@@ -1,4 +1,5 @@
 import { vi } from "vitest";
+import { signAuthToken } from "../auth.js";
 
 const unexpectedDbCall = () => {
   throw new Error("Unexpected DB call in unit test. Stub pool.query/pool.connect for this test.");
@@ -21,6 +22,11 @@ export async function loadAppFresh() {
   vi.resetModules();
   const mod = await import("../index.js");
   return mod.app;
+}
+
+export function authHeader() {
+  const username = process.env.ADMIN_USERNAME || "admin";
+  return { Authorization: `Bearer ${signAuthToken(username)}` };
 }
 
 export function makeMockClient() {
