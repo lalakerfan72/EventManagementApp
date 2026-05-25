@@ -10,30 +10,27 @@ const VIEW = {
   YEARLY_SUMMARY: "YEARLY_SUMMARY",
 };
 
-/** Display dates as mm-dd-yyyy using the local calendar date. */
+/** Calendar YYYY-MM-DD from API value (no timezone conversion). */
+function parseCalendarYmd(value) {
+  if (value == null || value === "") return null;
+  const s = typeof value === "string" ? value.trim() : String(value);
+  const m = /^(\d{4})-(\d{2})-(\d{2})/.exec(s);
+  if (!m) return null;
+  return { yyyy: m[1], mm: m[2], dd: m[3] };
+}
+
+/** Display dates as mm-dd-yyyy from the date portion of the API value. */
 function formatDateMmDdYyyy(value) {
-  if (value == null || value === "") return "";
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  const yyyy = String(d.getFullYear());
-  return `${mm}-${dd}-${yyyy}`;
+  const parts = parseCalendarYmd(value);
+  if (!parts) return "";
+  return `${parts.mm}-${parts.dd}-${parts.yyyy}`;
 }
 
 /** yyyy-mm-dd for `<input type="date">` from API / DB date strings. */
 function toDateInputValue(value) {
-  if (value == null || value === "") return "";
-  if (typeof value === "string") {
-    const m = /^(\d{4}-\d{2}-\d{2})/.exec(value.trim());
-    if (m) return m[1];
-  }
-  const d = new Date(value);
-  if (Number.isNaN(d.getTime())) return "";
-  const yyyy = String(d.getFullYear());
-  const mm = String(d.getMonth() + 1).padStart(2, "0");
-  const dd = String(d.getDate()).padStart(2, "0");
-  return `${yyyy}-${mm}-${dd}`;
+  const parts = parseCalendarYmd(value);
+  if (!parts) return "";
+  return `${parts.yyyy}-${parts.mm}-${parts.dd}`;
 }
 
 /** Multi-select combobox styled and behaved similarly to react-select (chips, search, clear, animated menu). */

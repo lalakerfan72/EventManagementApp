@@ -165,6 +165,9 @@ async function getEventsHasFaceBookUrl() {
   return eventsHasFaceBookUrlCache;
 }
 
+/** Plain YYYY-MM-DD in API JSON; independent of Node/pg timezone. */
+const EVENT_DATE_SELECT = "to_char(e.event_date::date, 'YYYY-MM-DD') AS event_date";
+
 app.get("/api/health", (_req, res) => {
   res.json({ status: "ok" });
 });
@@ -227,7 +230,7 @@ app.get("/api/venues/:id/events", async (req, res) => {
     const { rows: eventRows } = await pool.query(
       `SELECT e.${epk} AS id,
               e.title,
-              e.event_date
+              ${EVENT_DATE_SELECT}
        FROM events e
        WHERE e.venue_id = $1
        ORDER BY e.event_date DESC NULLS LAST, e.${epk} DESC`,
@@ -332,7 +335,7 @@ app.get("/api/artists/:id/events", async (req, res) => {
     const { rows: eventRows } = await pool.query(
       `SELECT e.${epk} AS id,
               e.title,
-              e.event_date,
+              ${EVENT_DATE_SELECT},
               v.name AS venue_name
        FROM event_artists ea
        JOIN events e ON e.${epk} = ea.event_id
@@ -443,7 +446,7 @@ app.get("/api/events", async (req, res) => {
     const { rows: eventRows } = await pool.query(
       `SELECT e.${epk} AS id,
               e.title,
-              e.event_date,
+              ${EVENT_DATE_SELECT},
               e.venue_id,
               ${graphicSelect},
               ${fbSelect},
@@ -526,7 +529,7 @@ app.get("/api/events/:id", async (req, res) => {
 
     const eventDetailSql = `SELECT e.${epk} AS id,
               e.title,
-              e.event_date,
+              ${EVENT_DATE_SELECT},
               ${graphicSelect},
               ${fbSelect},
               e.venue_id,

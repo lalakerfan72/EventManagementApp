@@ -22,6 +22,9 @@ describe("events routes", () => {
     const res = await request(app).get("/api/events?venue_ids=v1");
     expect(res.status).toBe(200);
     expect(res.body).toHaveLength(1);
+    const listSql = mockPool.query.mock.calls[4][0];
+    expect(listSql).toMatch(/to_char\(e\.event_date::date,\s*'YYYY-MM-DD'\)/);
+    expect(res.body[0].event_date).toMatch(/^\d{4}-\d{2}-\d{2}$/);
   });
 
   it("GET /api/events/:id falls back when inserted_at column missing", async () => {
